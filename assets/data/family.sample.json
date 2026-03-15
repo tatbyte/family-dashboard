@@ -1,0 +1,40 @@
+{
+  "adults": [
+    {
+      "name": "Adult 1",
+      "role": "Husband",
+      "dob": "1988-03-14"
+    },
+    {
+      "name": "Adult 2",
+      "role": "Wife",
+      "dob": "1991-11-08"
+    }
+  ],
+  "events": [
+    {
+      "name": "Together",
+      "type": "anniversary",
+      "date": "2015-07-21",
+      "status": "Anniv"
+    },
+    {
+      "name": "Marriage",
+      "type": "anniversary",
+      "date": "2020-09-12",
+      "status": "Anniv"
+    }
+  ],
+  "children": [
+    {
+      "name": "Child 1",
+      "dob": "2013-02-18",
+      "grade": "Gr 6"
+    },
+    {
+      "name": "Child 2",
+      "dob": "2017-10-03",
+      "grade": "Gr 2"
+    }
+  ]
+}
