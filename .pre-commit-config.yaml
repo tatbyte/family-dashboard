@@ -1,0 +1,74 @@
+# .pre-commit-config.yaml
+# Pre-commit configuration for Flutter/Dart linting, tests, and file hygiene.
+# Defines shared hooks for metadata validation, YAML checks, secrets scanning, and Flutter quality gates.
+
+minimum_pre_commit_version: "3.7.0"
+default_install_hook_types: [pre-commit, pre-push]
+
+repos:
+  - repo: meta
+    hooks:
+      - id: check-hooks-apply
+      - id: check-useless-excludes
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: detect-private-key
+      - id: check-yaml
+        args: ["--unsafe"]
+      - id: check-added-large-files
+
+  - repo: https://github.com/gitguardian/ggshield
+    rev: v1.48.0
+    hooks:
+      - id: ggshield
+        name: gitguardian secret scan
+        language_version: python3
+        stages: [pre-commit]
+      - id: ggshield-push
+        name: gitguardian secret scan push
+        language_version: python3
+        stages: [pre-push]
+
+  - repo: https://github.com/adrienverge/yamllint.git
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+        args:
+          - -d
+          - |
+            {
+              extends: default,
+              rules: {
+                truthy: disable,
+                line-length: {max: 160},
+                comments: disable,
+                braces: {max-spaces-inside: 1}
+              }
+            }
+
+  - repo: local
+    hooks:
+      - id: dart-format
+        name: dart format
+        entry: dart format --output=none --set-exit-if-changed lib test
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+      - id: flutter-analyze
+        name: flutter analyze
+        entry: flutter analyze
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+      - id: flutter-test
+        name: flutter test
+        entry: flutter test
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
