@@ -18,13 +18,16 @@ class DashboardEntryCard extends StatelessWidget {
 
   final String name;
   final String dateText;
-  final String statusLabel;
+  final String? statusLabel;
   final String ageText;
   final String nextText;
   final Color accentColor;
 
   @override
   Widget build(BuildContext context) {
+    final bool hasStatusLabel =
+        statusLabel != null && statusLabel!.trim().isNotEmpty;
+
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surface,
@@ -60,10 +63,14 @@ class DashboardEntryCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: StatusBadge(label: statusLabel, color: accentColor),
-                  ),
+                  if (hasStatusLabel) const SizedBox(width: 12),
+                  if (hasStatusLabel)
+                    Flexible(
+                      child: StatusBadge(
+                        label: statusLabel!,
+                        color: accentColor,
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 16),

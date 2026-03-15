@@ -25,8 +25,20 @@ Copy the sample and edit it with your own values:
 cp assets/data/family.sample.json assets/data/family.private.json
 ```
 
-Children can include an optional `grade` field if you want to override the
-automatic grade label.
+Children no longer store a `grade` field directly. Instead, keep grade settings
+in the shared top-level `grades` block:
+
+- `cutoff_month`
+- `cutoff_day`
+- `summer.start_month`
+- `summer.start_day`
+- `summer.end_month`
+- `summer.end_day`
+- `summer.label`
+- `levels`
+
+During the configured summer window, the app shows `Summer -> <next grade>` so
+you can already see the next school level.
 
 ## Run With Private Data
 

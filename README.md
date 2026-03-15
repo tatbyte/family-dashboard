@@ -72,8 +72,10 @@ APKs as private.
 
 ## JSON Format
 
-Use this structure for both sample and private files. `grade` is optional for
-children and overrides the automatic grade calculation when present:
+Use this structure for both sample and private files. Child grades are derived
+only from DOB plus the shared top-level `grades` config. During the configured
+summer window, the app shows `Summer -> <next grade>` so the next school level
+is visible before the new school year starts.
 
 ```json
 {
@@ -103,17 +105,44 @@ children and overrides the automatic grade calculation when present:
       "status": "Anniv"
     }
   ],
+  "grades": {
+    "cutoff_month": 9,
+    "cutoff_day": 30,
+    "summer": {
+      "start_month": 7,
+      "start_day": 1,
+      "end_month": 8,
+      "end_day": 31,
+      "label": "Summer"
+    },
+    "levels": [
+      { "age": 4, "label": "Pre-K" },
+      { "age": 5, "label": "Kindergarten" },
+      { "age": 6, "label": "Grade 1" },
+      { "age": 7, "label": "Grade 2" },
+      { "age": 8, "label": "Grade 3" },
+      { "age": 9, "label": "Grade 4" },
+      { "age": 10, "label": "Grade 5" },
+      { "age": 11, "label": "Grade 6" },
+      { "age": 12, "label": "Grade 7" },
+      { "age": 13, "label": "Grade 8" },
+      { "age": 14, "label": "Grade 9" },
+      { "age": 15, "label": "Grade 10" },
+      { "age": 16, "label": "Grade 11" }
+    ]
+  },
   "children": [
     {
       "name": "Child 1",
-      "dob": "2013-02-18",
-      "grade": "Gr 6"
+      "dob": "2013-02-18"
     },
     {
       "name": "Child 2",
-      "dob": "2017-10-03",
-      "grade": "Gr 2"
+      "dob": "2017-10-03"
     }
   ]
 }
 ```
+
+If `grades` is missing or malformed, the app falls back to the built-in
+defaults shown above.

@@ -23,7 +23,7 @@ Example for Dart:
 
 ```dart
 // child.dart
-// Child model for dashboard entries, including an optional manual grade label.
+// Child model for dashboard entries with safe parsing for optional DOB values.
 ```
 
 Example for YAML or `.gitignore`:
