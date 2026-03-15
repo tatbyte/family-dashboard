@@ -61,6 +61,27 @@ void main() {
 
       expect(service.load(), throwsException);
     });
+
+    test('keeps invalid child dob values from crashing the load', () async {
+      const String invalidChildJson = '''
+{
+  "adults": [],
+  "events": [],
+  "children": [{"name": "Child 1", "dob": "not-a-date"}]
+}
+''';
+
+      final FamilyDataService service = FamilyDataService(
+        bundle: _FakeAssetBundle({
+          FamilyDataService.defaultAssetPath: invalidChildJson,
+        }),
+      );
+
+      final data = await service.load();
+
+      expect(data.children.single.name, 'Child 1');
+      expect(data.children.single.dateOfBirth, isNull);
+    });
   });
 }
 

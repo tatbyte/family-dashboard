@@ -1,6 +1,8 @@
 // date_logic.dart
 // Date helpers for ages, recurring events, and automatic grade labels.
 
+import 'package:family_dashboard/models/grade_config.dart';
+
 class DateLogic {
   const DateLogic._();
 
@@ -39,27 +41,49 @@ class DateLogic {
         (hadBirthdayThisYear ? 0 : 1);
   }
 
-  static String getGrade(DateTime birthDate, DateTime today) {
-    final int schoolYear = today.month >= 9 ? today.year : today.year - 1;
-    final DateTime cutoff = DateTime(schoolYear, 9, 30);
-    final int age = calculateAge(birthDate, cutoff);
+  static String? getChildGrade(
+    DateTime? birthDate,
+    DateTime today,
+    GradeConfig gradeConfig,
+  ) {
+    final DateTime normalizedToday = dateOnly(today);
+    final int? schoolAge = getChildGradeAge(
+      birthDate,
+      normalizedToday,
+      gradeConfig,
+    );
+    if (schoolAge == null) {
+      return null;
+    }
 
-    if (age < 4) {
-      return 'Daycare';
+    if (_isInSummer(normalizedToday, gradeConfig.summer)) {
+      return '${gradeConfig.summer.label} -> ${gradeConfig.labelForAge(schoolAge)!}';
     }
-    if (age == 4) {
-      return 'Mat 4';
+
+    return gradeConfig.labelForAge(schoolAge);
+  }
+
+  static int? getChildGradeAge(
+    DateTime? birthDate,
+    DateTime today,
+    GradeConfig gradeConfig,
+  ) {
+    if (birthDate == null) {
+      return null;
     }
-    if (age == 5) {
-      return 'Mat 5';
+
+    final DateTime normalizedToday = dateOnly(today);
+    int schoolYear = _schoolYearForDate(normalizedToday, gradeConfig);
+    if (_isInSummer(normalizedToday, gradeConfig.summer)) {
+      schoolYear += 1;
     }
-    if (age >= 6 && age <= 11) {
-      return 'Gr ${age - 5}';
-    }
-    if (age >= 12 && age <= 16) {
-      return 'Sec ${age - 11}';
-    }
-    return 'Adult';
+
+    final int ageAtCutoff = _ageForSchoolYear(
+      birthDate,
+      schoolYear,
+      gradeConfig,
+    );
+    return gradeConfig.labelForAge(ageAtCutoff) == null ? null : ageAtCutoff;
   }
 
   static String formatIsoDate(DateTime date) {
@@ -72,4 +96,56 @@ class DateLogic {
   static String formatAge(int years) => '${years}y';
 
   static String formatDays(int days) => '${days}d';
+
+  static int _schoolYearForDate(DateTime today, GradeConfig gradeConfig) {
+    final DateTime cutoffThisYear = DateTime(
+      today.year,
+      gradeConfig.cutoffMonth,
+      gradeConfig.cutoffDay,
+    );
+    return today.isBefore(cutoffThisYear) ? today.year - 1 : today.year;
+  }
+
+  static int _ageForSchoolYear(
+    DateTime birthDate,
+    int schoolYear,
+    GradeConfig gradeConfig,
+  ) {
+    final DateTime cutoff = DateTime(
+      schoolYear,
+      gradeConfig.cutoffMonth,
+      gradeConfig.cutoffDay,
+    );
+    return calculateAge(birthDate, cutoff);
+  }
+
+  static bool _isInSummer(DateTime today, GradeSummerConfig summerConfig) {
+    final DateTime start = DateTime(
+      today.year,
+      summerConfig.startMonth,
+      summerConfig.startDay,
+    );
+    final DateTime end = DateTime(
+      today.year,
+      summerConfig.endMonth,
+      summerConfig.endDay,
+    );
+
+    if (!end.isBefore(start)) {
+      return !today.isBefore(start) && !today.isAfter(end);
+    }
+
+    final DateTime adjustedStart = today.isBefore(start)
+        ? DateTime(
+            today.year - 1,
+            summerConfig.startMonth,
+            summerConfig.startDay,
+          )
+        : start;
+    final DateTime adjustedEnd = today.isBefore(start)
+        ? end
+        : DateTime(today.year + 1, summerConfig.endMonth, summerConfig.endDay);
+
+    return !today.isBefore(adjustedStart) && !today.isAfter(adjustedEnd);
+  }
 }

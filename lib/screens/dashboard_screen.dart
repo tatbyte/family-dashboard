@@ -1,6 +1,8 @@
 // dashboard_screen.dart
 // Main dashboard UI that loads local family data and renders compact sections.
 
+import 'dart:async';
+
 import 'package:family_dashboard/models/dashboard_entry.dart';
 import 'package:family_dashboard/models/child.dart';
 import 'package:family_dashboard/models/family_data.dart';
@@ -20,13 +22,33 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen>
+    with WidgetsBindingObserver {
   late final Future<FamilyData> _familyDataFuture;
+  late DateTime _today;
+  Timer? _midnightRefreshTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _familyDataFuture = FamilyDataService(assetPath: widget.assetPath).load();
+    _today = DateLogic.dateOnly(DateTime.now());
+    _scheduleMidnightRefresh();
+  }
+
+  @override
+  void dispose() {
+    _midnightRefreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshTodayIfNeeded();
+    }
   }
 
   @override
@@ -48,30 +70,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
           }
 
           final FamilyData data = snapshot.requireData;
-          final DateTime today = DateLogic.dateOnly(DateTime.now());
-          final List<DashboardEntry> adultsAndEvents = _buildAdultsAndEvents(
-            data,
-            today,
-          );
-          final List<DashboardEntry> children = _buildChildren(data, today);
+          final List<DashboardEntry> events = _buildEvents(data, _today);
+          final List<DashboardEntry> adults = _buildAdults(data, _today);
+          final List<DashboardEntry> children = _buildChildren(data, _today);
 
           return ListView(
             physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
             children: [
               _OverviewCard(
-                today: today,
+                today: _today,
                 assetPath: widget.assetPath,
-                adultsAndEventsCount: adultsAndEvents.length,
+                eventsCount: events.length,
+                adultsCount: adults.length,
                 childrenCount: children.length,
               ),
               const SizedBox(height: 24),
-              SectionHeader(
-                title: 'Adults / Events',
-                count: adultsAndEvents.length,
-              ),
+              SectionHeader(title: 'Events', count: events.length),
               const SizedBox(height: 12),
-              ..._buildEntryCards(adultsAndEvents),
+              ..._buildEntryCards(events),
+              const SizedBox(height: 24),
+              SectionHeader(title: 'Adults', count: adults.length),
+              const SizedBox(height: 12),
+              ..._buildEntryCards(adults),
               const SizedBox(height: 24),
               SectionHeader(title: 'Children', count: children.length),
               const SizedBox(height: 12),
@@ -83,55 +104,89 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  List<DashboardEntry> _buildAdultsAndEvents(FamilyData data, DateTime today) {
-    return [
-      ...data.adults.map(
-        (adult) => DashboardEntry(
-          kind: DashboardEntryKind.adult,
-          name: adult.name,
-          date: adult.dateOfBirth,
-          statusLabel: adult.role,
-          ageYears: DateLogic.calculateAge(adult.dateOfBirth, today),
-          nextOccurrenceDays: DateLogic.getDaysUntilNext(
-            adult.dateOfBirth,
-            today,
-          ),
-        ),
-      ),
-      ...data.events.map(
-        (event) => DashboardEntry(
-          kind: DashboardEntryKind.event,
-          name: event.name,
-          date: event.date,
-          statusLabel: event.status,
-          ageYears: DateLogic.calculateAge(event.date, today),
-          nextOccurrenceDays: DateLogic.getDaysUntilNext(event.date, today),
-        ),
-      ),
-    ];
-  }
-
-  List<DashboardEntry> _buildChildren(FamilyData data, DateTime today) {
-    final List<Child> sortedChildren = [
-      ...data.children,
-    ]..sort((first, second) => first.dateOfBirth.compareTo(second.dateOfBirth));
-
-    return sortedChildren
+  List<DashboardEntry> _buildEvents(FamilyData data, DateTime today) {
+    return data.events
         .map(
-          (Child child) => DashboardEntry(
-            kind: DashboardEntryKind.child,
-            name: child.name,
-            date: child.dateOfBirth,
-            statusLabel:
-                child.grade ?? DateLogic.getGrade(child.dateOfBirth, today),
-            ageYears: DateLogic.calculateAge(child.dateOfBirth, today),
-            nextOccurrenceDays: DateLogic.getDaysUntilNext(
-              child.dateOfBirth,
-              today,
+          (event) => DashboardEntry(
+            kind: DashboardEntryKind.event,
+            name: event.name,
+            dateText: DateLogic.formatIsoDate(event.date),
+            statusLabel: event.status,
+            ageText: DateLogic.formatAge(
+              DateLogic.calculateAge(event.date, today),
             ),
+            nextText: DateLogic.formatDays(
+              DateLogic.getDaysUntilNext(event.date, today),
+            ),
+            schoolAge: null,
           ),
         )
         .toList();
+  }
+
+  List<DashboardEntry> _buildAdults(FamilyData data, DateTime today) {
+    return data.adults
+        .map(
+          (adult) => DashboardEntry(
+            kind: DashboardEntryKind.adult,
+            name: adult.name,
+            dateText: DateLogic.formatIsoDate(adult.dateOfBirth),
+            statusLabel: adult.role,
+            ageText: DateLogic.formatAge(
+              DateLogic.calculateAge(adult.dateOfBirth, today),
+            ),
+            nextText: DateLogic.formatDays(
+              DateLogic.getDaysUntilNext(adult.dateOfBirth, today),
+            ),
+            schoolAge: null,
+          ),
+        )
+        .toList();
+  }
+
+  List<DashboardEntry> _buildChildren(FamilyData data, DateTime today) {
+    final List<Child> sortedChildren = [...data.children]
+      ..sort((Child first, Child second) {
+        final DateTime? firstDate = first.dateOfBirth;
+        final DateTime? secondDate = second.dateOfBirth;
+
+        if (firstDate == null && secondDate == null) {
+          return first.name.compareTo(second.name);
+        }
+        if (firstDate == null) {
+          return 1;
+        }
+        if (secondDate == null) {
+          return -1;
+        }
+
+        return firstDate.compareTo(secondDate);
+      });
+
+    return sortedChildren.map((Child child) {
+      final DateTime? dateOfBirth = child.dateOfBirth;
+      final int? schoolAge = DateLogic.getChildGradeAge(
+        dateOfBirth,
+        today,
+        data.grades,
+      );
+
+      return DashboardEntry(
+        kind: DashboardEntryKind.child,
+        name: child.name,
+        dateText: _childDateText(child),
+        statusLabel: DateLogic.getChildGrade(dateOfBirth, today, data.grades),
+        ageText: dateOfBirth == null
+            ? '--'
+            : DateLogic.formatAge(DateLogic.calculateAge(dateOfBirth, today)),
+        nextText: dateOfBirth == null
+            ? '--'
+            : DateLogic.formatDays(
+                DateLogic.getDaysUntilNext(dateOfBirth, today),
+              ),
+        schoolAge: schoolAge,
+      );
+    }).toList();
   }
 
   List<Widget> _buildEntryCards(List<DashboardEntry> entries) {
@@ -141,10 +196,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             padding: const EdgeInsets.only(bottom: 12),
             child: DashboardEntryCard(
               name: entry.name,
-              dateText: DateLogic.formatIsoDate(entry.date),
+              dateText: entry.dateText,
               statusLabel: entry.statusLabel,
-              ageText: DateLogic.formatAge(entry.ageYears),
-              nextText: DateLogic.formatDays(entry.nextOccurrenceDays),
+              ageText: entry.ageText,
+              nextText: entry.nextText,
               accentColor: _accentFor(entry),
             ),
           ),
@@ -153,17 +208,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Color _accentFor(DashboardEntry entry) {
+    final String statusLabel = entry.statusLabel ?? '';
+
     switch (entry.kind) {
       case DashboardEntryKind.adult:
-        if (entry.statusLabel.toLowerCase() == 'wife') {
+        if (statusLabel.toLowerCase() == 'wife') {
           return AppTheme.tealAccent;
         }
         return AppTheme.blueAccent;
       case DashboardEntryKind.child:
-        if (entry.statusLabel.startsWith('Sec')) {
+        final int? schoolAge = entry.schoolAge;
+        if (schoolAge != null && schoolAge >= 12) {
           return AppTheme.tealAccent;
         }
-        if (entry.statusLabel.startsWith('Mat')) {
+        if (schoolAge != null && schoolAge <= 5) {
           return AppTheme.amberAccent;
         }
         return AppTheme.greenAccent;
@@ -171,19 +229,75 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return AppTheme.amberAccent;
     }
   }
+
+  String _childDateText(Child child) {
+    final DateTime? dateOfBirth = child.dateOfBirth;
+    if (dateOfBirth != null) {
+      return DateLogic.formatIsoDate(dateOfBirth);
+    }
+
+    final String? rawDate = child.rawDateOfBirth;
+    if (rawDate != null && rawDate.trim().isNotEmpty) {
+      return rawDate;
+    }
+
+    return '--';
+  }
+
+  void _scheduleMidnightRefresh() {
+    _midnightRefreshTimer?.cancel();
+
+    final DateTime now = DateTime.now();
+    final DateTime nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    final Duration delay = nextMidnight.difference(now);
+
+    _midnightRefreshTimer = Timer(delay, _handleMidnightRefresh);
+  }
+
+  void _handleMidnightRefresh() {
+    _refreshToday(force: true);
+  }
+
+  void _refreshTodayIfNeeded() {
+    final DateTime currentDate = DateLogic.dateOnly(DateTime.now());
+    if (currentDate != _today) {
+      _refreshToday(force: true);
+      return;
+    }
+
+    _scheduleMidnightRefresh();
+  }
+
+  void _refreshToday({bool force = false}) {
+    final DateTime currentDate = DateLogic.dateOnly(DateTime.now());
+    if (!force && currentDate == _today) {
+      return;
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _today = currentDate;
+    });
+    _scheduleMidnightRefresh();
+  }
 }
 
 class _OverviewCard extends StatelessWidget {
   const _OverviewCard({
     required this.today,
     required this.assetPath,
-    required this.adultsAndEventsCount,
+    required this.eventsCount,
+    required this.adultsCount,
     required this.childrenCount,
   });
 
   final DateTime today;
   final String assetPath;
-  final int adultsAndEventsCount;
+  final int eventsCount;
+  final int adultsCount;
   final int childrenCount;
 
   @override
@@ -212,10 +326,8 @@ class _OverviewCard extends StatelessWidget {
             spacing: 12,
             runSpacing: 12,
             children: [
-              _OverviewStat(
-                label: 'ADULTS / EVENTS',
-                value: '$adultsAndEventsCount',
-              ),
+              _OverviewStat(label: 'EVENTS', value: '$eventsCount'),
+              _OverviewStat(label: 'ADULTS', value: '$adultsCount'),
               _OverviewStat(label: 'CHILDREN', value: '$childrenCount'),
             ],
           ),

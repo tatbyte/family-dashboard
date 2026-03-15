@@ -7,16 +7,18 @@ class DashboardEntry {
   const DashboardEntry({
     required this.kind,
     required this.name,
-    required this.date,
+    required this.dateText,
     required this.statusLabel,
-    required this.ageYears,
-    required this.nextOccurrenceDays,
+    required this.ageText,
+    required this.nextText,
+    this.schoolAge,
   });
 
   final DashboardEntryKind kind;
   final String name;
-  final DateTime date;
-  final String statusLabel;
-  final int ageYears;
-  final int nextOccurrenceDays;
+  final String dateText;
+  final String? statusLabel;
+  final String ageText;
+  final String nextText;
+  final int? schoolAge;
 }
